@@ -177,26 +177,32 @@ def gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencia
     pdf.add_page()
 
     # Brasões (se os arquivos existirem na raiz do projeto)
+    # Logo da Portinari fica abaixo do brasão da Bahia (lado direito), evitando sobrepor o texto
     if os.path.exists("brasao_republica.png"):
         pdf.image("brasao_republica.png", x=15, y=8, w=18)
     if os.path.exists("brasao_bahia.png"):
-        pdf.image("brasao_bahia.png", x=177, y=8, w=18)
+        pdf.image("brasao_bahia.png", x=178, y=8, w=16)
     if os.path.exists("logo_portinari.png"):
-        pdf.image("logo_portinari.png", x=12, y=26, w=20)
+        pdf.image("logo_portinari.png", x=179, y=27, w=14)
 
-    # Cabeçalho
-    pdf.set_xy(35, 10)
+    # Cabeçalho (centralizado numa faixa central que não sobrepõe nenhum brasão/logo)
+    header_x = 38
+    header_w = 134
+    pdf.set_xy(header_x, 10)
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 7, escola["nome"], ln=1, align="C")
-    pdf.set_x(35)
+    pdf.multi_cell(header_w, 7, escola["nome"], align="C")
+    pdf.set_x(header_x)
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(0, 5, f"1º ao 5º ano do Ensino fundamental em 9 anos - Tx. de Freitas - CGC {escola['cgc']}", ln=1, align="C")
-    pdf.cell(0, 5, escola["endereco"], ln=1, align="C")
+    pdf.multi_cell(header_w, 4.5, f"1º ao 5º ano do Ensino fundamental em 9 anos - Tx. de Freitas - CGC {escola['cgc']}", align="C")
+    pdf.set_x(header_x)
+    pdf.multi_cell(header_w, 4.5, escola["endereco"], align="C")
     pdf.ln(1)
+    pdf.set_x(header_x)
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(0, 5, f"Reconhecimento nº {escola['reconhecimento']}   D.O {escola['diario_oficial']}", ln=1, align="C")
+    pdf.multi_cell(header_w, 4.5, f"Reconhecimento nº {escola['reconhecimento']}   D.O {escola['diario_oficial']}", align="C")
+    pdf.set_x(header_x)
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 7, "Histórico Escolar - Ensino Fundamental", ln=1, align="C")
+    pdf.multi_cell(header_w, 7, "Histórico Escolar - Ensino Fundamental", align="C")
     pdf.ln(2)
 
     # Dados do aluno
@@ -289,11 +295,14 @@ def gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencia
     # ================= PÁGINA 2 =================
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 8)
-    col_disc2 = 55
+    col_disc2 = 65
     col_bim = 16
     col_ch = 20
     col_falt = 18
+    largura_tabela2 = col_disc2 + 4 * col_bim + col_ch + col_falt
+    start_x2 = 10 + (190 - largura_tabela2) / 2
 
+    pdf.set_x(start_x2)
     pdf.cell(col_disc2, 10, "ATIVIDADES - ÁREAS DE ESTUDO - DISCIPLINAS", border=1, align="C")
     for b in ["1º\nBIM", "2º\nBIM", "3º\nBIM", "4º\nBIM"]:
         x, y = pdf.get_x(), pdf.get_y()
@@ -303,11 +312,12 @@ def gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencia
     pdf.cell(col_falt, 10, "Nº de\nFaltas", border=1, align="C")
     pdf.ln(10)
 
-    pdf.set_font("Helvetica", "", 8)
+    pdf.set_font("Helvetica", "", 7.5)
     for disc in disciplinas:
         if disc["ano_inicio"] > aluno["ano_serie_atual"] or disc["ano_fim"] < aluno["ano_serie_atual"]:
             continue
         reg = notas_bim.get(disc["id"])
+        pdf.set_x(start_x2)
         pdf.cell(col_disc2, 6, disc["nome"], border=1)
         for campo in ["bim1", "bim2", "bim3", "bim4"]:
             v = reg[campo] if reg and reg[campo] else ""
@@ -393,12 +403,54 @@ def gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencia
 st.set_page_config(page_title="Histórico Escolar - Escola Portinari", layout="wide")
 st.title("📄 Gerador de Histórico Escolar")
 
-menu = st.sidebar.radio("Menu", ["Configurações", "Disciplinas", "Alunos", "Notas Anuais",
+menu = st.sidebar.radio("Menu", ["Dashboard", "Configurações", "Disciplinas", "Alunos", "Notas Anuais",
                                    "Notas Bimestrais", "Transferências", "Gerar Histórico"])
 conn = get_conn()
 
+# ---------------- DASHBOARD ----------------
+if menu == "Dashboard":
+    st.header("📊 Painel Geral")
+
+    total_alunos = conn.execute("SELECT COUNT(*) FROM alunos").fetchone()[0]
+    cursando = conn.execute("SELECT COUNT(*) FROM alunos WHERE status='Cursando'").fetchone()[0]
+    concluidos = conn.execute("SELECT COUNT(*) FROM alunos WHERE status='Concluido'").fetchone()[0]
+    total_discs = conn.execute("SELECT COUNT(*) FROM disciplinas").fetchone()[0]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total de Alunos", total_alunos)
+    c2.metric("Cursando", cursando)
+    c3.metric("Concluídos", concluidos)
+    c4.metric("Disciplinas Cadastradas", total_discs)
+
+    st.divider()
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        st.subheader("Acesso Rápido")
+        if st.button("➕ Cadastrar Novo Aluno", use_container_width=True):
+            st.session_state["menu_redirect"] = "Alunos"
+            st.rerun()
+        if st.button("📝 Lançar Notas Anuais", use_container_width=True):
+            st.session_state["menu_redirect"] = "Notas Anuais"
+            st.rerun()
+        if st.button("📝 Lançar Notas Bimestrais", use_container_width=True):
+            st.session_state["menu_redirect"] = "Notas Bimestrais"
+            st.rerun()
+        if st.button("📄 Gerar Histórico", use_container_width=True):
+            st.session_state["menu_redirect"] = "Gerar Histórico"
+            st.rerun()
+
+    with col_b:
+        st.subheader("Alunos Recentes")
+        recentes = conn.execute("SELECT nome, status, ano_serie_atual FROM alunos ORDER BY id DESC LIMIT 5").fetchall()
+        if recentes:
+            for r in recentes:
+                st.write(f"• **{r['nome']}** — {r['status']} ({int(r['ano_serie_atual'] or 1)}º ano)")
+        else:
+            st.caption("Nenhum aluno cadastrado ainda.")
+
 # ---------------- CONFIGURAÇÕES DA ESCOLA ----------------
-if menu == "Configurações":
+elif menu == "Configurações":
     st.header("Dados da Escola (editável)")
     escola = conn.execute("SELECT * FROM escola WHERE id=1").fetchone()
 
