@@ -165,6 +165,8 @@ def cell_border(pdf, w, h, txt="", border=1, align="C", fill=False):
 
 def gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencias):
     import os
+    aluno = dict(aluno)
+    aluno["ano_serie_atual"] = int(aluno["ano_serie_atual"] or 1)
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=False)
     pdf.set_margins(10, 10, 10)
@@ -513,7 +515,7 @@ elif menu == "Alunos":
                 status = c1.selectbox("Status", ["Cursando", "Concluido"],
                                        index=0 if a["status"] == "Cursando" else 1)
                 ano_serie_atual = c2.selectbox("Ano/Série atual", [1, 2, 3, 4, 5],
-                                                index=(a["ano_serie_atual"] or 1) - 1)
+                                                index=int(a["ano_serie_atual"] or 1) - 1)
                 turno = c1.text_input("Turno", a["turno"])
                 ano_letivo_inicio = c2.text_input("Ano letivo - início", a["ano_letivo_inicio"])
                 ano_letivo_fim = c1.text_input("Ano letivo - fim / data limite", a["ano_letivo_fim"])
@@ -535,6 +537,7 @@ elif menu == "Alunos":
                     """, (numero_historico, nome, data_nasc, natural, uf, nacionalidade,
                           nome_pai, nome_mae, status, ano_serie_atual, turno,
                           ano_letivo_inicio, ano_letivo_fim, data_conclusao, obs, codigo_seguranca, aluno_id))
+                    _ = int(ano_serie_atual)  # garante que o valor é sempre inteiro antes de salvar
                     conn.commit()
                     st.success("Dados atualizados com sucesso!")
                     st.rerun()
@@ -618,11 +621,12 @@ elif menu == "Notas Bimestrais":
         aluno_id = aluno_map[nome_sel]
         aluno = conn.execute("SELECT * FROM alunos WHERE id=?", (aluno_id,)).fetchone()
 
-        st.caption(f"Disciplinas referentes ao {aluno['ano_serie_atual']}º ano (ano/série atual do aluno)")
+        st.caption(f"Disciplinas referentes ao {ano_atual_bim}º ano (ano/série atual do aluno)")
 
+        ano_atual_bim = int(aluno["ano_serie_atual"] or 1)
         discs = conn.execute(
             "SELECT * FROM disciplinas WHERE ano_inicio<=? AND ano_fim>=? ORDER BY ordem, nome",
-            (aluno["ano_serie_atual"], aluno["ano_serie_atual"])).fetchall()
+            (ano_atual_bim, ano_atual_bim)).fetchall()
 
         with st.form("form_notas_bim"):
             valores = {}
