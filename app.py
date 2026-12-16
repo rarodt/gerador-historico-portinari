@@ -447,7 +447,7 @@ elif menu == "Disciplinas":
     for d in discs:
         c1, c2, c3, c4 = st.columns([3, 2, 2, 1])
         c1.write(d["nome"])
-        c2.write(f"{d['ano_inicio']}º ao {d['ano_fim']}º ano")
+        c2.write(f"{int(d['ano_inicio'])}º ao {int(d['ano_fim'])}º ano")
         c3.write(f"CH: {d['ch_padrao']}h")
         if c4.button("Excluir", key=f"del_disc_{d['id']}"):
             conn.execute("DELETE FROM disciplinas WHERE id=?", (d["id"],))
@@ -487,7 +487,7 @@ elif menu == "Alunos":
                                          ano_letivo_inicio, ano_letivo_fim, data_conclusao, obs, codigo_seguranca)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, (numero_historico, nome, data_nasc, natural, uf, nacionalidade,
-                      nome_pai, nome_mae, status, ano_serie_atual, turno,
+                      nome_pai, nome_mae, status, int(ano_serie_atual), turno,
                       ano_letivo_inicio, ano_letivo_fim, data_conclusao, obs, codigo_seguranca))
                 conn.commit()
                 st.success(f"Aluno {nome} cadastrado!")
@@ -535,9 +535,8 @@ elif menu == "Alunos":
                                            obs=?, codigo_seguranca=?
                         WHERE id=?
                     """, (numero_historico, nome, data_nasc, natural, uf, nacionalidade,
-                          nome_pai, nome_mae, status, ano_serie_atual, turno,
+                          nome_pai, nome_mae, status, int(ano_serie_atual), turno,
                           ano_letivo_inicio, ano_letivo_fim, data_conclusao, obs, codigo_seguranca, aluno_id))
-                    _ = int(ano_serie_atual)  # garante que o valor é sempre inteiro antes de salvar
                     conn.commit()
                     st.success("Dados atualizados com sucesso!")
                     st.rerun()
@@ -554,7 +553,7 @@ elif menu == "Alunos":
     st.subheader("Todos os alunos cadastrados")
     alunos = conn.execute("SELECT * FROM alunos ORDER BY nome").fetchall()
     for a in alunos:
-        st.write(f"**{a['nome']}** - Nº {a['numero_historico']} - Status: {a['status']} - {a['ano_serie_atual']}º ano")
+        st.write(f"**{a['nome']}** - Nº {a['numero_historico']} - Status: {a['status']} - {int(a['ano_serie_atual'] or 1)}º ano")
 
 # ---------------- NOTAS ANUAIS ----------------
 elif menu == "Notas Anuais":
@@ -621,9 +620,9 @@ elif menu == "Notas Bimestrais":
         aluno_id = aluno_map[nome_sel]
         aluno = conn.execute("SELECT * FROM alunos WHERE id=?", (aluno_id,)).fetchone()
 
+        ano_atual_bim = int(aluno["ano_serie_atual"] or 1)
         st.caption(f"Disciplinas referentes ao {ano_atual_bim}º ano (ano/série atual do aluno)")
 
-        ano_atual_bim = int(aluno["ano_serie_atual"] or 1)
         discs = conn.execute(
             "SELECT * FROM disciplinas WHERE ano_inicio<=? AND ano_fim>=? ORDER BY ordem, nome",
             (ano_atual_bim, ano_atual_bim)).fetchall()
@@ -672,7 +671,9 @@ elif menu == "Notas Bimestrais":
 # ---------------- TRANSFERÊNCIAS ----------------
 elif menu == "Transferências":
     st.header("Estudos Realizados em Outros Estabelecimentos")
-    st.caption("Preencha apenas se o aluno cursou algum ano em outra escola. Se cursou aqui, deixe em branco.")
+    st.caption("Preencha SOMENTE se o aluno cursou algum ano em OUTRA escola (antes de vir para a Portinari). "
+               "Se o aluno sempre estudou aqui na Escola Portinari, deixe TODOS os campos abaixo em branco — "
+               "o histórico já preenche automaticamente com os dados da Portinari.")
 
     alunos = conn.execute("SELECT * FROM alunos ORDER BY nome").fetchall()
     if not alunos:
@@ -683,22 +684,25 @@ elif menu == "Transferências":
         aluno_id = aluno_map[nome_sel]
 
         with st.form("form_transf"):
+            st.markdown("**Preencha apenas as linhas correspondentes aos anos cursados fora da Portinari:**")
             valores = {}
             for ano_lbl in ["1º ANO", "2º ANO", "3º ANO", "4º ANO", "5º ANO"]:
                 existente = conn.execute(
                     "SELECT * FROM transferencias WHERE aluno_id=? AND ano_serie=?",
                     (aluno_id, ano_lbl)).fetchone()
-                c1, c2, c3, c4, c5 = st.columns([1, 3, 1, 2, 1])
-                c1.write(ano_lbl)
-                estab = c2.text_input("Estabelecimento", value=existente["estabelecimento"] if existente else "",
-                                       key=f"estab_{ano_lbl}", label_visibility="collapsed")
-                ano = c3.text_input("Ano", value=existente["ano"] if existente else "",
-                                     key=f"anotr_{ano_lbl}", label_visibility="collapsed")
-                mun = c4.text_input("Município", value=existente["municipio"] if existente else "",
-                                     key=f"mun_{ano_lbl}", label_visibility="collapsed")
-                est = c5.text_input("UF", value=existente["estado"] if existente else "",
-                                     key=f"est_{ano_lbl}", label_visibility="collapsed")
+                st.write(f"**{ano_lbl}**")
+                c1, c2, c3, c4 = st.columns([3, 1, 2, 1])
+                estab = c1.text_input("Nome do Estabelecimento anterior (deixe em branco se foi na Portinari)",
+                                       value=existente["estabelecimento"] if existente else "",
+                                       key=f"estab_{ano_lbl}")
+                ano = c2.text_input("Ano letivo (ex: 2022)", value=existente["ano"] if existente else "",
+                                     key=f"anotr_{ano_lbl}")
+                mun = c3.text_input("Município da escola", value=existente["municipio"] if existente else "",
+                                     key=f"mun_{ano_lbl}")
+                est = c4.text_input("UF", value=existente["estado"] if existente else "",
+                                     key=f"est_{ano_lbl}", max_chars=2)
                 valores[ano_lbl] = (estab, ano, mun, est)
+                st.divider()
 
             if st.form_submit_button("Salvar"):
                 for ano_lbl, (estab, ano, mun, est) in valores.items():
@@ -744,7 +748,7 @@ elif menu == "Gerar Histórico":
 
         transferencias = conn.execute("SELECT * FROM transferencias WHERE aluno_id=?", (aluno_id,)).fetchall()
 
-        st.write(f"**Status atual:** {aluno['status']} - {aluno['ano_serie_atual']}º ano")
+        st.write(f"**Status atual:** {aluno['status']} - {int(aluno['ano_serie_atual'] or 1)}º ano")
 
         if st.button("📄 Gerar PDF"):
             pdf_bytes = gerar_pdf(aluno, escola, disciplinas, notas_anuais, notas_bim, transferencias)
